@@ -370,25 +370,76 @@ distro-abstraction discipline as packages.
     (`etc/php8/`) but RPM-style flat contents inside it
     (`php-fpm.conf`, `php-fpm.d/`, `php.ini` all directly under
     `etc/php8/`, no further per-subversion nesting).
-  - **named/bind splits on which path is the actual package config vs.
-    which is casjay-base's own added data**, not just on distro. RPM
-    family (`centos`, and by the same pattern `arch`/`fedora`) has BIND
-    installed at `etc/named/` and puts its own 3 files
-    (`named.conf`, `rfc1912.zone`, `root.key`) directly there — that
-    dirname *is* the package path. `alpine` installs BIND at
-    `etc/bind/` instead and puts the same 3 filenames there — same
-    package, different path, because alpine's `bind` package uses
-    `/etc/bind`. Debian family (`debian`, `ubuntu`; `raspbian` has only
-    the bare `etc/bind/`) is the split case: the actual package path
-    `etc/bind/named.conf` holds only the top-level file, while a
-    *separate*, byte-identical-across-debian-and-ubuntu casjay-base
-    zone-data tree lives at `etc/named/{zones,hosted,keys,config,
-    common}/` — a path that is not BIND's package path on this family
-    at all, only casjay-base's own addition, presumably pulled in via
-    an `include` inside `named.conf`. A script must not assume
-    `etc/named/` universally means "the package config lives here" —
-    on Debian family it means "casjay-base's extra zone data lives
-    here," a different thing at the same-looking path.
+  - **named/bind's `etc/named` vs `etc/bind` split does not follow a
+    single RPM/Debian rule — each distro was individually verified,
+    not assumed from the others.** `centos` and `arch` both keep
+    `etc/named/` minimal: just the 3 package files (`named.conf`,
+    `rfc1912.zone`, `root.key`), nothing else. `alpine` mirrors that
+    same minimal 3-file set but at `etc/bind/` instead, because
+    alpine's `bind` package installs there. `fedora`, despite being
+    RPM family like centos, is not the same shape as centos — its
+    `etc/named/` merges the 3 package files *together with* a full
+    casjay-base zone-data/config tree (`zones/`, `hosted/`, `keys/`,
+    `config/`, `common/`, plus `certbot-update.conf`) in the same
+    directory; assuming fedora matches centos here would be wrong.
+    `debian`/`ubuntu` split the two concerns across two different
+    top-level dirs instead of merging them: the real package path
+    `etc/bind/named.conf` holds only the top-level file and
+    explicitly repoints BIND's data directory away from Debian's
+    packaged default —
+    `debian/etc/bind/named.conf` line 4 reads
+    `directory "/var/named";` (not `/var/cache/bind`, the Debian
+    package default) — and the actual zone data casjay-base ships
+    lives at the *separate* path `etc/named/{zones,hosted,keys,
+    config,common}/`, which is not BIND's package path on this
+    family at all.
+  - **The `var/named` zone-data half confirms the same file
+    references, read directly rather than inferred from names.**
+    `debian/etc/named/zones/000-localdomain.zone` declares
+    `zone "myserverdomainname" { type master; file
+    "master/localdomain.conf"; ... }` — a relative path that,
+    combined with the `directory "/var/named"` line above, resolves
+    to `var/named/master/localdomain.conf`, and that exact file
+    exists and is a full zone template (SOA/NS/A/AAAA/SPF/CAA
+    records) using the same `myserverdomainname` placeholder that
+    `pkmgr/centos/scripts/min.sh` substitutes via `sed`. `fedora`'s
+    `etc/named/zones/zone.primary.conf` similarly declares
+    `file "master/template.zone"`, and `fedora/var/named/master/
+    zone.template` exists as that data, itself `$INCLUDE`-ing
+    `/etc/named/hosted/host.conf` and `/etc/named/common/*.inc` —
+    the same `etc/named/{hosted,common}` subtree fedora keeps merged
+    in-place (previous bullet) rather than split out like debian's.
+    `centos`, `arch`, and `alpine` — the three with minimal 3-file
+    named/bind config — have no `var/named` tree at all; only the
+    distros whose `etc` config actually references a zone `file`
+    outside itself (`debian`/`ubuntu`, `fedora`) carry the matching
+    `var/named` data.
+  - **Apache's log directory name matches its own package name, split
+    exactly like the `etc/httpd` vs `etc/apache2` split already
+    documented above** — `httpd`-named distros (`arch`, `centos`,
+    `fedora`) log to `var/log/httpd/`; `apache2`-named distros
+    (`alpine`, `debian`, `raspbian`, `ubuntu`) log to
+    `var/log/apache2/`; every one of the seven carries the same
+    `webmail_log` filename inside that directory regardless of which
+    parent name it uses.
+  - **The web docroot path is a three-way split, verified per
+    distro, not paired off by packaging family the way `etc/httpd`
+    was.** `centos`, `fedora`, `debian`, `raspbian`, and `ubuntu` all
+    use `var/www/html/`, with the identical subdirectory set
+    `{default,vnstat,sysinfo,munin}` and an identical
+    `default/info.php` file — RPM and Debian family agree here even
+    though they disagree on the config path. `alpine` instead uses
+    `var/www/localhost/htdocs/` — OpenRC-apache's own default docroot
+    — carrying the same four subdirectory names underneath it.
+    `arch` carries no `var/www` directory at all — casjay-base
+    provisions no default docroot for arch, unlike every other distro
+    it ships.
+  - **`var/log/maillog` and `var/log/secure` sit at the identical
+    path on all seven distros**, and `var/lib/system-scripts/{run,
+    log}/` (empty placeholder directories, `.keep` only, verified
+    directly — no hidden content) likewise exists identically
+    everywhere — two more Pattern-A-only cases: a script can check
+    for these without any per-distro branching.
 - **There is no general-purpose "config is in place" marker.**
   `/etc/casjaysdev/**` is pkmgr's own install-tracking metadata
   (`updates/versions/*.txt`, motd/legal banners) written as a side
