@@ -350,6 +350,45 @@ distro-abstraction discipline as packages.
     literal source of the `pbx/install.sh` `smtpd_banner` check quoted
     above; there is no per-distro path split to account for, only the
     live-signal check.
+  - **fail2ban's `jail.local` exists identically on all seven distros**
+    casjay-base ships (`alpine`, `arch`, `centos`, `debian`, `fedora`,
+    `raspbian`, `ubuntu`) — same `etc/fail2ban/jail.local` path
+    alongside packaged `jail.conf`/`jail.d/`/`action.d/`/`filter.d/`
+    everywhere. This is the literal source of the `pbx/install.sh`
+    `[ -f /etc/fail2ban/jail.local ]` check quoted above — another
+    Pattern-A-only case, no Pattern B needed.
+  - **php splits three ways, by packaging family.** RPM family
+    (`arch`, `centos`, `fedora`) ships `php-fpm.conf` + `php-fpm.d/`
+    directly under `etc/` (arch additionally nests `php.ini` under
+    `etc/php/`), unversioned. Debian family (`debian`, `raspbian`,
+    `ubuntu`) ships a version-numbered tree,
+    `etc/php/{7.3,8.2,...}/{cli,fpm,apache2}/`, each version's pool
+    config at `etc/php/{version}/fpm/pool.d/` — a script targeting
+    Debian-family PHP-FPM must resolve the installed version directory
+    first, it cannot assume a fixed path the way RPM family allows.
+    `alpine` merges both traits: version-numbered dirname
+    (`etc/php8/`) but RPM-style flat contents inside it
+    (`php-fpm.conf`, `php-fpm.d/`, `php.ini` all directly under
+    `etc/php8/`, no further per-subversion nesting).
+  - **named/bind splits on which path is the actual package config vs.
+    which is casjay-base's own added data**, not just on distro. RPM
+    family (`centos`, and by the same pattern `arch`/`fedora`) has BIND
+    installed at `etc/named/` and puts its own 3 files
+    (`named.conf`, `rfc1912.zone`, `root.key`) directly there — that
+    dirname *is* the package path. `alpine` installs BIND at
+    `etc/bind/` instead and puts the same 3 filenames there — same
+    package, different path, because alpine's `bind` package uses
+    `/etc/bind`. Debian family (`debian`, `ubuntu`; `raspbian` has only
+    the bare `etc/bind/`) is the split case: the actual package path
+    `etc/bind/named.conf` holds only the top-level file, while a
+    *separate*, byte-identical-across-debian-and-ubuntu casjay-base
+    zone-data tree lives at `etc/named/{zones,hosted,keys,config,
+    common}/` — a path that is not BIND's package path on this family
+    at all, only casjay-base's own addition, presumably pulled in via
+    an `include` inside `named.conf`. A script must not assume
+    `etc/named/` universally means "the package config lives here" —
+    on Debian family it means "casjay-base's extra zone data lives
+    here," a different thing at the same-looking path.
 - **There is no general-purpose "config is in place" marker.**
   `/etc/casjaysdev/**` is pkmgr's own install-tracking metadata
   (`updates/versions/*.txt`, motd/legal banners) written as a side
