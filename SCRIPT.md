@@ -309,6 +309,47 @@ distro-abstraction discipline as packages.
   rather than dropping a file into `conf.modules.d/` — because on a
   casjay-base/centos-provisioned host, `conf.modules.d` drop-ins are
   never read in the first place.
+- **The actual per-distro layout Pattern B targets** — confirmed by
+  reading `casjay-base/{alpine,arch,centos,debian,fedora,raspbian,
+  ubuntu}/etc/**` directly, not inferred:
+  - **Apache/httpd path and shape split by packaging family, not by
+    distro name.** RPM family (`arch`, `centos`, `fedora`) ships
+    `etc/httpd/conf/httpd.conf` with all ~89 `LoadModule` lines
+    hand-listed inline and no `IncludeOptional conf.modules.d/*.conf`
+    anywhere in the file, even though `conf.modules.d/` exists on disk
+    with a handful of extra per-feature `.conf` files (php, wsgi, cgi,
+    dav, …) — those are pulled in via `conf.d/*.conf`, not
+    `conf.modules.d`. Debian family (`debian`, `raspbian`, `ubuntu`)
+    ships `etc/apache2/apache2.conf`, which instead does
+    `IncludeOptional mods-enabled/*.load` +
+    `IncludeOptional mods-enabled/*.conf` +
+    `IncludeOptional conf-enabled/*.conf` — the
+    `mods-available`/`mods-enabled` + `a2enmod` symlink model. `alpine`
+    is its own third shape: `etc/apache2/httpd.conf` (RPM-style
+    filename) directly under `etc/apache2/` (Debian-style dirname),
+    with a flat `conf.d/` and no `mods-available` at all. A script
+    branching on Apache config layout must key off packaging family
+    (`rpm` vs `deb` vs `alpine`), never off `httpd` vs `apache2` as a
+    stand-in for distro, and alpine needs its own branch, not a fallback
+    to either.
+  - **nginx is identical across every distro casjay-base ships** —
+    `alpine`, `centos`, and `debian` all place byte-identical
+    `nginx.conf` at `etc/nginx/nginx.conf`, with the same
+    `include /etc/nginx/conf.d/*.conf`, `include
+    /etc/nginx/vhosts.d/*.conf`, and `include
+    /etc/nginx/services.d/*.conf` directives and the same
+    `global.d/`/`vhosts.d/`/`conf.d/`/`services.d/` subdirectory set.
+    A distro-layout check for nginx is unnecessary — Pattern A alone
+    (a live signal, e.g. a marker file under `global.d/`) is enough;
+    there is no Pattern B branching to write.
+  - **Postfix is likewise path-identical across distros** —
+    `etc/postfix/main.cf` in the same location with the same content
+    in `alpine`, `centos`, and `debian`, including the exact line
+    `smtpd_banner = CasjaysDev Satellite Server` and
+    `inet_interfaces = all` / `inet_protocols = all` — this is the
+    literal source of the `pbx/install.sh` `smtpd_banner` check quoted
+    above; there is no per-distro path split to account for, only the
+    live-signal check.
 - **There is no general-purpose "config is in place" marker.**
   `/etc/casjaysdev/**` is pkmgr's own install-tracking metadata
   (`updates/versions/*.txt`, motd/legal banners) written as a side
