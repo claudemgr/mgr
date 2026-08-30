@@ -135,18 +135,19 @@ __remove_pkg()       { ... }
 __skip_if_done()     { ... }
 __mark_done()         { ... }
 
-# Optional config layering — checks for the /etc/casjaysdev/** marker
-# left by casjay-base's bootstrap; if present, never clobber what's
-# already at a target path — see PART 5
-__load_local_config()  { ... }
+# Optional config layering — one narrow check per subsystem, each
+# looking for a distinctive signal that a casjay-base-provisioned
+# config for that subsystem is already in place; if found, adapt to
+# it instead of overwriting — see PART 5
+__has_casjaybase_config()  { ... }   # e.g. `postconf -h smtpd_banner | grep -qi CasjaysDev`
 
 __usage() { ... }   # --help text, every flag documented
 
 main() {
   __check_root
   __detect_distro
-  __load_local_config
-  # service-specific install steps, from IDEA.md
+  # each service-specific install step, from IDEA.md, calls
+  # __has_casjaybase_config for its own subsystem before writing config
 }
 
 case "${1:-}" in
@@ -245,36 +246,81 @@ distro-abstraction discipline as packages.
   `__mark_done "step-name"` — a step already marked done is skipped on
   re-run instead of being re-executed from scratch, unless `--force` is
   passed.
-- **Config layering (standalone-by-default, per PART 0)**:
-  `__load_local_config()` checks for one marker on the live host:
-  `/etc/casjaysdev/**`. That directory is created by casjay-base's own
-  bootstrap/sync tooling, on the host itself, when the user's custom
-  distro-specific config layout has been applied — its presence means the
-  host's real `/etc/**` already holds that layout at the normal, standard
-  paths (there is nothing to fetch, copy, or merge from a repo checkout;
-  casjay-base already wrote its files straight to `/etc` when it ran).
-  `install.sh` never reads from a casjay-base git checkout at runtime.
-- **Behavior when the marker is present**: `install.sh` must not clobber
-  what's already at its target paths — this is exactly the
-  backup-before-overwrite / write-only-if-different discipline above,
-  with no separate mechanism needed. If a config file the script would
-  normally write already exists (because casjay-base put it there), the
-  script treats it as authoritative: skip the write if content already
-  differs only by what casjay-base manages, back it up before any
-  genuinely-needed change, same as on any other host.
-- **Behavior when the marker is absent**: nothing changes — the script
-  writes its own hardcoded defaults, per PART 0's standalone-by-default
-  rule. This tier is purely a "don't clobber a provisioned host" check,
-  never a requirement.
-- Which casjay-base distro directory (`alpine/`, `arch/`, `centos/`,
-  `debian/`, `fedora/`, `raspbian/`, `ubuntu/`) produced the layout on a
-  given host is decided once, by casjay-base's own bootstrap at
-  provisioning time — `install.sh` does not re-derive or care which one
-  it was; it only checks for the live `/etc/casjaysdev/**` marker.
+- **Config layering (standalone-by-default, per PART 0)**: "if my layout
+  is in place for a given subsystem, follow it" — not a single global
+  marker check, but a set of narrow, per-subsystem checks, one per
+  config domain the script actually touches. Each check looks for a
+  distinctive, already-observable signal that a casjay-base-provisioned
+  config for *that specific subsystem* exists, and if so, the script
+  adapts to/leaves it alone instead of overwriting it with its own
+  defaults. `install.sh` never reads from a casjay-base git checkout at
+  runtime — casjay-base already wrote its files straight to the live
+  filesystem when the host was bootstrapped (see `pkmgr/{distro}/scripts/
+  min.sh`); the script only ever looks at the live, already-applied
+  result, one subsystem at a time.
+- **Pattern A — distinctive live-signal detection.** Query the running
+  service/tool for a value only a casjay-base-provisioned config would
+  set, and branch on it. From `scriptmgr/pbx/install.sh` (Postfix):
+  ```bash
+  postconf -e "mydomain = ${SYSTEM_DOMAIN}"        2>/dev/null || true
+  postconf -e "myorigin = ${SYSTEM_FQDN}"          2>/dev/null || true
+
+  # A pre-existing casjay-base satellite-relay main.cf sets its own
+  # inet_interfaces/inet_protocols (typically "all", to relay through a
+  # smarthost). Detect it via its distinctive banner and leave those two
+  # directives alone rather than silently forcing loopback-only/ipv4 over
+  # an already-deliberate network policy.
+  if postconf -h smtpd_banner 2>/dev/null | grep -qi "CasjaysDev"; then
+      info "Existing casjay-base Postfix satellite-relay config detected — leaving inet_interfaces/inet_protocols as configured"
+  else
+      postconf -e "inet_interfaces = loopback-only"    2>/dev/null || true
+      postconf -e "inet_protocols = ipv4"              2>/dev/null || true
+  fi
+  ```
+  Same repo, fail2ban — the signal is a file's mere existence, because
+  that file is never shipped by the upstream package itself:
+  ```bash
+  # jail.local is not shipped by the fail2ban package itself — its presence
+  # means a pre-existing global policy (e.g. a casjay-base bootstrap) already
+  # set [DEFAULT] action/banaction. jail.local loads AFTER jail.d/*.conf, so
+  # it would silently override whatever action we set here anyway — omit our
+  # own action line in that case and let the existing policy win, instead of
+  # writing a value that gets silently discarded.
+  local _f2b_action_line="action   = ${_f2b_action}"
+  if [ -f /etc/fail2ban/jail.local ]; then
+  ```
+- **Pattern B — known-layout matching.** When a script's logic must
+  target one specific file shape per distro anyway, write it to match
+  casjay-base's actual, known layout for that distro, and document the
+  match with a comment naming the exact casjay-base path it mirrors, so
+  it stays independently checkable against the source of truth. From
+  `scriptmgr/ispconfig/install.sh`:
+  ```bash
+  # module ships disabled by default (matches casjay-base/debian and
+  # /ubuntu mods-available/suexec.load)
+  a2enmod suexec
+  ```
+  ```bash
+  # This base image's httpd.conf hand-lists every LoadModule directly
+  # (matching casjay-base/centos/etc/httpd/conf/httpd.conf) with no
+  # IncludeOptional conf.modules.d/*.conf
+  ```
+  followed there by a direct `sed` insertion of the `LoadModule` line,
+  rather than dropping a file into `conf.modules.d/` — because on a
+  casjay-base/centos-provisioned host, `conf.modules.d` drop-ins are
+  never read in the first place.
+- **There is no general-purpose "config is in place" marker.**
+  `/etc/casjaysdev/**` is pkmgr's own install-tracking metadata
+  (`updates/versions/*.txt`, motd/legal banners) written as a side
+  effect of `min.sh`'s bootstrap — it says a bootstrap ran, not that any
+  particular subsystem's config is safe to treat as authoritative. Don't
+  key config-layering logic off it; use Pattern A or B, scoped to the
+  subsystem actually being installed.
 - **Never** ship a generator step that rewrites file *contents* per distro
-  the way `casjay-base/sync.sh` does — that pattern belongs to a
-  config-repo generator, not an installer. `install.sh` never writes into
-  a casjay-base checkout and never needs one present on disk.
+  the way `casjay-base`'s own bootstrap does — that pattern belongs to
+  OS-provisioning (`pkmgr/{distro}/scripts/min.sh`), not an installer.
+  `install.sh` never writes into a casjay-base checkout and never needs
+  one present on disk.
 
 ## PART 6 — README.md Canon
 

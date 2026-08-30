@@ -24,14 +24,15 @@ idempotency rules, and commit workflow.
 - Standalone by default: `install.sh` runs to a working install on a bare
   host with zero external config, using hardcoded defaults — never
   requires anything else to be present
-- Optional config layering: `install.sh` checks the live host for
-  `/etc/casjaysdev/**`, the marker casjay-base's own bootstrap/sync
-  leaves behind when the user's custom distro-specific layout has been
-  applied to that host. There is no repo checkout to read from — the
-  layout is already sitting at its normal `/etc` paths. When the marker
-  is present, `install.sh` simply never clobbers what's already there
-  (existing backup-before-overwrite / write-only-if-different rules);
-  when absent, nothing changes
+- Optional config layering: "if my layout is in place for a given
+  subsystem, follow it" — narrow, per-subsystem checks (a distinctive
+  live signal, e.g. Postfix's `smtpd_banner`; or a file whose mere
+  existence implies a prior policy, e.g. fail2ban's `jail.local`), never
+  one global marker. There is no repo checkout to read from — casjay-base
+  already wrote its files straight to the live host at bootstrap time
+  (`pkmgr/{distro}/scripts/min.sh`); `install.sh` only ever inspects the
+  already-applied result, one subsystem at a time, and adapts to it
+  instead of overwriting it
 - Distro/package abstraction borrowed as a convention from `pkmgr`'s
   per-distro scripts (`test_pkg`/`install_pkg`/`remove_pkg`,
   three-tier shared-functions fallback), never as literal shared code
