@@ -350,13 +350,69 @@ distro-abstraction discipline as packages.
     literal source of the `pbx/install.sh` `smtpd_banner` check quoted
     above; there is no per-distro path split to account for, only the
     live-signal check.
-  - **fail2ban's `jail.local` exists identically on all seven distros**
-    casjay-base ships (`alpine`, `arch`, `centos`, `debian`, `fedora`,
-    `raspbian`, `ubuntu`) — same `etc/fail2ban/jail.local` path
-    alongside packaged `jail.conf`/`jail.d/`/`action.d/`/`filter.d/`
-    everywhere. This is the literal source of the `pbx/install.sh`
-    `[ -f /etc/fail2ban/jail.local ]` check quoted above — another
-    Pattern-A-only case, no Pattern B needed.
+  - **fail2ban's `jail.local` exists at the identical path on all seven
+    distros** casjay-base ships (`alpine`, `arch`, `centos`, `debian`,
+    `fedora`, `raspbian`, `ubuntu`) — same `etc/fail2ban/jail.local`
+    path alongside packaged `jail.conf`/`jail.d/`/`action.d/`/
+    `filter.d/` everywhere. This is the literal source of the
+    `pbx/install.sh` `[ -f /etc/fail2ban/jail.local ]` check quoted
+    above — a Pattern-A-only case for existence, no Pattern B needed
+    for path.
+  - **`jail.local`'s content, by contrast, is not identical — `md5sum`
+    across all seven splits into four distinct variants**:
+    `{centos, fedora}` share one hash, `{debian, raspbian, ubuntu}`
+    share a second, and `alpine`/`arch` are each their own. This is
+    exactly why `pbx/install.sh` treats the file's mere *existence* as
+    the signal, never its content — the four variants agree on the
+    part that matters (every jail entry sets `action = shorewall` in
+    `[DEFAULT]`, i.e. "route through the shorewall firewall action
+    already configured on this host," which is the actual policy the
+    existence check is protecting from being silently overridden) and
+    differ only in distro-specific plumbing: each variant's
+    `[INCLUDES] before = paths-{distro}.conf` line names a different
+    `fail2ban` paths file (`paths-fedora.conf` — used by both `centos`
+    *and* `fedora`, another RPM-family-but-not-quite-transitive case;
+    `paths-alpine.conf`; `paths-arch.conf`; `paths-debian.conf` — used
+    by `debian`/`raspbian`/`ubuntu`), and each jail's `logpath` tracks
+    the same per-distro log locations already documented above: sshd
+    at `/var/log/secure` (centos/fedora) vs `/var/log/auth.log`
+    (everyone else); apache at `/var/log/httpd/*error_log`
+    (centos/fedora/arch) vs `/var/log/apache2/*error_log` (alpine/
+    debian/raspbian/ubuntu); postfix at `/var/log/maillog`
+    (centos/fedora) vs `/var/log/mail.log` (everyone else).
+    `mysqld-auth`'s `/var/log/mysql/mysql.log` is the one logpath that
+    doesn't split by family — it's the same on every distro that ships
+    it, package-family split or not.
+  - **php-fpm's pool config is content-identical on the one directive
+    that matters, across every packaging shape** — `listen =
+    127.0.0.1:9000` (plus `listen.backlog = 511` and
+    `listen.allowed_clients = 127.0.0.1`) appears verbatim in
+    `centos`/`fedora`/`arch`'s `php-fpm.d/www.conf`, `debian`'s
+    `php/8.2/fpm/pool.d/www.conf`, and `alpine`'s
+    `php8/php-fpm.d/www.conf` — a deliberate departure from the
+    php-fpm package default (a Unix socket, not a TCP listen). A
+    script that needs to detect "casjay-base already configured
+    PHP-FPM" can grep the resolved pool file for this `listen` line as
+    a Pattern-A live signal, once it has located the file via the
+    packaging-family path split documented two bullets up.
+  - **samba's `smb.conf` and proftpd's `proftpd.d/tls.conf` are both
+    byte-identical across all seven distros** (`md5sum` matches on
+    every copy) — `smb.conf` sets `workgroup = WORKGROUP`,
+    `server string = %h`, and shares named `tmp`/`backups`;
+    `tls.conf` sets `TLSEngine on`, `TLSRequired off`,
+    `TLSProtocol TLSv1 TLSv1.1 TLSv1.2`, `TLSVerifyClient off`, and
+    points `TLSRSACertificateFile`/`TLSRSACertificateKeyFile` at
+    `/etc/letsencrypt/live/domain/{fullchain,privkey}.pem`. Neither
+    needs a distro branch at all — Pattern A only, one shared path.
+  - **`etc/ssh/sshd_config` is likewise byte-identical across all
+    seven** — same hash on every copy, confirming (independently of
+    path) the same finding already made against the live host in an
+    earlier pass. Distinctive, non-default lines a Pattern-A check
+    could key off: `PermitRootLogin yes` (upstream default is
+    `prohibit-password`) and `MaxSessions 99999` (upstream default is
+    `10`) — either is a value no stock `sshd_config` would carry, so
+    either alone is enough to detect "this host's sshd config is
+    casjay-base-provisioned" without needing a full-file compare.
   - **php splits three ways, by packaging family.** RPM family
     (`arch`, `centos`, `fedora`) ships `php-fpm.conf` + `php-fpm.d/`
     directly under `etc/` (arch additionally nests `php.ini` under
@@ -440,6 +496,76 @@ distro-abstraction discipline as packages.
     directly — no hidden content) likewise exists identically
     everywhere — two more Pattern-A-only cases: a script can check
     for these without any per-distro branching.
+  - **A full sweep of every remaining top-level `etc/**` subsystem**
+    (`shorewall`, `shorewall6`, `docker`, `snmp`, `tor`, `rsync.d`,
+    `certbot`, `cockpit`, `munin`, `cron.d`, `logrotate.d`, `skel`,
+    `mysql`, `casjaysdev`, `apt`, `dnf`, `sysconfig`/`selinux`/`pki`,
+    `default`, `conf.d`) — content-hashed, not path-inferred — falls
+    into three groups:
+    - **Byte-identical everywhere they ship, no branching needed at
+      all**: `shorewall`/`shorewall6` (43/40 files, same hash on all
+      seven), `docker`, `snmp`, `tor`, `rsync.d`, `certbot`, and
+      `cockpit` — each a single shared config regardless of distro.
+    - **Same file set, near-identical content, with small
+      deliberate per-distro substitutions** — verified by diffing
+      each pair, not assuming from the matching filenames: `munin`'s
+      `plugin-conf.d/munin-node` differs only in
+      `env.amavislog` (`/var/log/mail.log` vs `/var/log/maillog`,
+      tracking the same maillog-path split as fail2ban above) and its
+      package-manager section header (`[yum*]` on centos vs `[dnf*]`
+      on fedora — fedora again breaking the RPM-family pattern, same
+      as `etc/named`); `logrotate.d/named` differs only in the log
+      target path (`/var/cache/bind/data/named.*` on alpine vs
+      `/var/named/data/named.*` elsewhere), matching each distro's
+      own BIND data-directory choice documented above; `skel`'s
+      `.config/bash/aliases/00-default.lin` differs only in which
+      package-manager alias it defines (`alias yum='sudo yum '` vs
+      `alias dnf='sudo dnf '`) — fedora is the one RPM-family distro
+      using the dnf variant, again not transitively matching centos.
+    - **`cron.d`'s job set differs per distro, but by role, not by
+      random drift** — every distro ships the same *shared* jobs
+      (`certbot`, `clean-system`, `dhparam`, `fun-stuff`, `munin`,
+      `network_check`, `process-check`, `run-os-update`,
+      `tor-hostname`, `update-resolver`) plus exactly one
+      package-manager-update job named after that manager
+      (`apk-update` alpine, `pacman-update` arch, `yum-update`
+      centos, `dnf-update` fedora, `apt-update` debian/ubuntu) — and
+      the two Raspberry Pi distros (`raspbian`, and, oddly,
+      `debian` — not `ubuntu`) additionally carry `check-network`,
+      `rpimonitor`, and `update-rasbian`/`update-raspbian`. A script
+      enumerating expected cron jobs must key off packaging family
+      for the update job and must not assume `debian` and `ubuntu`
+      carry the same job set just because they share a packaging
+      family — `debian` here also carries raspbian-labelled jobs.
+    - **`sysconfig`/`default`/`conf.d` are the same underlying file
+      set — `webalizer`, `kernel`, `network`, `system-scripts.sh`,
+      `network-scripts/ifcfg-eth0.sample` — under three different
+      directory names, one per packaging family, with byte-identical
+      content in every copy verified (`network` and `kernel` hashed
+      identically across all seven).** `centos`/`fedora` use
+      `etc/sysconfig/` (plus `selinux`/`pki` extras unique to that
+      family — `etc/selinux/config` and
+      `etc/pki/ca-trust/source/anchors/CasjaysDev.crt`, neither
+      present anywhere else); `arch`/`debian`/`raspbian`/`ubuntu` use
+      `etc/default/`; `alpine` uses `etc/conf.d/`. The directory
+      *name* is the packaging-family signal here — the file *content*
+      inside it never needs a per-distro branch once the right
+      directory has been picked.
+    - **`mysql`, `casjaysdev`, and `apt` ship only on the Debian
+      family** (`debian`/`raspbian`/`ubuntu`) — `mysql/my.cnf` is
+      byte-identical across all three; `apt/apt.conf` is
+      byte-identical between `debian` and `ubuntu` (raspbian adds its
+      own `sources.list.d/{raspi,rpimonitor}.list`, matching its
+      extra cron jobs above); `casjaysdev/updates/versions/*.txt`
+      names differ per distro (`ubuntu.txt`, `raspbian.txt`) — this is
+      the same install-tracking metadata already excluded below as a
+      layering signal, not new information. `dnf/dnf.conf` ships on
+      all three RPM-family distros, but `arch/etc/dnf/dnf.conf`
+      is vestigial — arch's actual package manager is `pacman`, not
+      `dnf`, so this file exists in the tree without a corresponding
+      package or use, unlike `centos`/`fedora` where dnf is the real
+      package manager. A script must not assume `arch/etc/dnf/`
+      implies dnf is installed or usable on arch.
 - **There is no general-purpose "config is in place" marker.**
   `/etc/casjaysdev/**` is pkmgr's own install-tracking metadata
   (`updates/versions/*.txt`, motd/legal banners) written as a side
