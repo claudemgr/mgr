@@ -302,12 +302,12 @@ distro-abstraction discipline as packages.
   ```
   ```bash
   # This base image's httpd.conf hand-lists every LoadModule directly
-  # (matching casjay-base/centos/etc/httpd/conf/httpd.conf) with no
+  # (matching casjay-base/rhel/etc/httpd/conf/httpd.conf) with no
   # IncludeOptional conf.modules.d/*.conf
   ```
   followed there by a direct `sed` insertion of the `LoadModule` line,
   rather than dropping a file into `conf.modules.d/` — because on a
-  casjay-base/centos-provisioned host, `conf.modules.d` drop-ins are
+  casjay-base/rhel-provisioned host, `conf.modules.d` drop-ins are
   never read in the first place.
 - **The actual per-distro layout Pattern B targets** — confirmed by
   reading `casjay-base/{alpine,arch,centos,debian,fedora,raspbian,
@@ -458,7 +458,7 @@ distro-abstraction discipline as packages.
     to `var/named/master/localdomain.conf`, and that exact file
     exists and is a full zone template (SOA/NS/A/AAAA/SPF/CAA
     records) using the same `myserverdomainname` placeholder that
-    `pkmgr/centos/scripts/min.sh` substitutes via `sed`. `fedora`'s
+    `pkmgr/rhel/scripts/min.sh` substitutes via `sed`. `fedora`'s
     `etc/named/zones/zone.primary.conf` similarly declares
     `file "master/template.zone"`, and `fedora/var/named/master/
     zone.template` exists as that data, itself `$INCLUDE`-ing
