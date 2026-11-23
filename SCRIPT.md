@@ -67,7 +67,8 @@ env vars, e.g. `NETBIRD`).
    (`__log`/`__warn`/`__error`/`__success` — exact names may vary per
    repo, but the four roles are mandatory), with `NO_COLOR`/non-tty
    detection disabling color. Verbose/debug detail goes to a log file, not
-   the terminal, unless `--debug` is passed.
+   the terminal, unless `--debug` is passed. `__log` and `__success` write to
+   stdout; `__warn` and `__error` write to stderr (`>&2`).
 10. `--help` is mandatory and documents every flag. `--version` prints the
     `VERSION` string. Other common flags (`--uninstall`, `--debug`,
     `--no-color`, `--force`) are added only when the service needs them.
@@ -75,6 +76,15 @@ env vars, e.g. `NETBIRD`).
     always use `--` before the pattern. No useless use of `cat`.
 12. Commit via `gitcommit --dir {abs_path} all` only, per global
     conventions — never raw `git commit`.
+13. Output streams and exit codes follow the shared standard: every error,
+    warning and usage message goes to stderr (`>&2`), requested output
+    (`--help`, `--version`) to stdout, and every non-zero exit is preceded
+    by a one-line reason on stderr. Exit codes: `0` success, `1` general
+    error, `2` usage error (bad flag), `69` a required capability is
+    unavailable (unsupported distro, no network, missing tool), `75`
+    temporary failure (a retry helps), `77` not root (`EX_NOPERM`), `78`
+    invalid configuration. `65`-`78` are the sysexits.h values and are used
+    only for these meanings; `126`, `127` and `128+n` belong to the shell.
 
 ## PART 2 — Standard Repository Tree
 
@@ -175,7 +185,7 @@ main "$@"
 - **`__detect_distro`**: sources `/etc/os-release` if present (`ID`,
   `VERSION_ID`, `ID_LIKE`), falls back to `/etc/redhat-release` /
   `/etc/debian_version` when `/etc/os-release` is absent. Sets `DISTRO`
-  and `DISTRO_VERSION`. Unknown distro is a hard error, not a silent
+  and `DISTRO_VERSION`. Unknown distro is a hard error (exit `69`, reason on stderr), not a silent
   guess — the script must not fabricate a package manager.
 - **`__usage`**: lists every flag the script accepts, with a one-line
   description each; exits 0.
