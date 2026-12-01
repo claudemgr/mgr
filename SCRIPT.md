@@ -609,6 +609,8 @@ exactly — verified as part of PART 7.
 
 ## PART 7 — Verification & Commit
 
+Every unit of work must pass all applicable local verification gates before commit, regardless of task type or files changed. Fix failures and rerun the affected gates until they pass; CI being absent or filtered never waives local verification.
+
 Before every commit:
 
 1. `bash -n install.sh` — syntax check.
