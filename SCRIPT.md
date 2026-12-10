@@ -622,7 +622,7 @@ Before every commit:
    appears in the README's Configuration table, and vice versa.
 5. Cross-check every flag handled in the `case`/flag-parsing block is
    documented in both `--help` output and the README.
-6. Write `{dir}/.git/COMMIT_MESS` from the actual diff, re-read it against
+6. Write `{dir}/.git/COMMIT_MESS` from the actual diff (a subject that names the actual change, never a status line such as "all todo items completed"), re-read it against
    the diff, then `gitcommit --dir {dir} all`.
 
 ### Project Memory (`.claude/memory/`)
