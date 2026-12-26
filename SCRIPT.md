@@ -85,6 +85,27 @@ env vars, e.g. `NETBIRD`).
     temporary failure (a retry helps), `77` not root (`EX_NOPERM`), `78`
     invalid configuration. `65`-`78` are the sysexits.h values and are used
     only for these meanings; `126`, `127` and `128+n` belong to the shell.
+14. **Truthy/falsey:** Booleans are never hardcoded: every value or reply is read with `__is_true` / `__is_false`, never compared with a literal `yes`, `no`, `1`, `0`, `true`, `false` or `on`. Empty or unset takes the default. `ask` is neither: it means prompt the user and read the reply with the same helpers (an empty reply takes the default, anything else unrecognized asks again; with no TTY the default applies).
+
+```bash
+# The one list of boolean words
+__is_true() {
+  case "$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')" in
+  1|y|t|yes|true|on|ok|okay|enable|enabled|yep|yup|\
+  yeah|ja|aye|si|oui|da|hai|affirmative|accept|allow|grant|agree|\
+  approve|confirm|permit|include|active|sure|totally|always) return 0 ;;
+  *) return 1 ;;
+  esac
+}
+__is_false() {
+  case "$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')" in
+  0|n|f|no|false|off|disable|disabled|nope|nah|nay|nee|\
+  nix|nein|non|niet|iie|lie|negative|reject|block|revoke|deny|disagree|\
+  decline|cancel|forbid|exclude|inactive|noway|never|none) return 0 ;;
+  *) return 1 ;;
+  esac
+}
+```
 
 ## PART 2 — Standard Repository Tree
 
