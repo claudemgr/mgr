@@ -264,6 +264,7 @@ sync/generation pattern: config that the script writes to a host path is
 never blindly overwritten — it is written idempotently, with the same
 distro-abstraction discipline as packages.
 
+- **Create directories on demand**: any directory under the script's own config, data, cache or log paths is created with `mkdir -p` by the step that needs it, when it is missing; a step never fails merely because one is missing, and being unable to create one on a writable filesystem is a bug in the script
 - **Backup before overwrite**: any existing file the script is about to
   replace is copied to `{file}.bak.$(date +%s)` first (or skipped if
   content is already correct — see next point). Never overwrite silently.
