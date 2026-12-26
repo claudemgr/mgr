@@ -46,7 +46,8 @@ env vars, e.g. `NETBIRD`).
 
 - **When:** after the first push, whenever the source of a value changes, and whenever a placeholder or stale value is noticed
 - **How:** the provider's CLI or API (GitHub: `gh repo edit` with `--description`, `--homepage`, `--add-topic`; `glab` and `tea` or their APIs elsewhere)
-- **Never:** change the visibility, name, default branch or any other setting; edit a repository the user does not own (forks and external contributions); put private or secret information in a value
+- **Visibility:** the AI never changes it unless the user specifically says so ("make the repo public", or similar wording)
+- **Never:** change the name, default branch or any other setting; edit a repository the user does not own (forks and external contributions); put private or secret information in a value
 - A provider that cannot be reached or refuses is reported, and does not block the work
 
 ## PART 1 — Non-Negotiable Rules
