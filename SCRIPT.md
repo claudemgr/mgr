@@ -146,12 +146,26 @@ __is_false() {
 | Nothing | `! -e` and `! -L`: a broken link fails `-e` but still occupies the name |
 
 - **Missing:** a directory or file that may be created is created, with its parent directories; anything required that cannot be created is an error naming the path
-- **Wrong type:** an error that names the path, what was expected and what was found. It is never deleted, renamed or replaced to make it fit
+- **Wrong type:** an error that names the path, what was expected and what was found. It is never deleted, renamed or replaced to make it fit, with the one exception of "A file where a directory belongs"
 - **Not expected:** where nothing should be there, something there is an error or is left alone, never overwritten
 - **A check that fails for another reason** (permission denied, I/O error) is an error, not "missing"
 - **Links** count as what they point to, except where another rule of this document says a link is not followed or not accepted; a link is never replaced by a real file or directory
 - **Where another user or process could swap the path,** check what was actually opened (the handle), not only the name
 - **The script's own paths** (config, data, cache, log): a missing directory is created with `mkdir -p` by the step that needs it; being unable to create one on a writable filesystem is a bug in the script
+
+**A file where a directory belongs.** It is deleted and the directory created, and only when every one of these is true:
+
+- the path is, or is inside, a directory the script itself owns (its own config, data, cache or log tree). Where it is does the deciding, not how it was named: a flag, variable or setting that points elsewhere never makes a file there deletable
+- what is there is a regular file: not a link, not a socket, pipe or device
+- the deletion is logged as a warning naming the path
+
+In doubt, do not delete: report the wrong type. The reverse never applies: a directory where a file is expected is never deleted.
+
+| Found where a directory is expected | Action |
+|-------------------------------------|--------|
+| The script's own config directory is a regular file | Delete it, create the directory, log it |
+| A configured directory set to `/etc/aliases`, or to any path the script does not own, and a file is there | **Do not delete.** Error naming the path |
+| A link, at the app's own path, that points to a file | **Do not delete.** The link was made on purpose: error |
 
 ## PART 2 — Standard Repository Tree
 
