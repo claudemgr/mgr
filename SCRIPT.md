@@ -132,6 +132,27 @@ __is_false() {
 }
 ```
 
+### Path Checks
+
+**Check the type, not just the name. This is the one place for the rules about what a path must be before it is used; other rules point here.**
+
+| Expected | Test |
+|----------|------|
+| Directory, or a link to one | `test -d` |
+| Regular file, or a link to one | `test -f` |
+| Program to run | `test -f` and `test -x` |
+| Socket, named pipe | `test -S`, `test -p` |
+| Anything | `test -e` |
+| Nothing | `! -e` and `! -L`: a broken link fails `-e` but still occupies the name |
+
+- **Missing:** a directory or file that may be created is created, with its parent directories; anything required that cannot be created is an error naming the path
+- **Wrong type:** an error that names the path, what was expected and what was found. It is never deleted, renamed or replaced to make it fit
+- **Not expected:** where nothing should be there, something there is an error or is left alone, never overwritten
+- **A check that fails for another reason** (permission denied, I/O error) is an error, not "missing"
+- **Links** count as what they point to, except where another rule of this document says a link is not followed or not accepted; a link is never replaced by a real file or directory
+- **Where another user or process could swap the path,** check what was actually opened (the handle), not only the name
+- **The script's own paths** (config, data, cache, log): a missing directory is created with `mkdir -p` by the step that needs it; being unable to create one on a writable filesystem is a bug in the script
+
 ## PART 2 — Standard Repository Tree
 
 ```
@@ -289,7 +310,7 @@ sync/generation pattern: config that the script writes to a host path is
 never blindly overwritten — it is written idempotently, with the same
 distro-abstraction discipline as packages.
 
-- **Create directories on demand**: any directory under the script's own config, data, cache or log paths is created with `mkdir -p` by the step that needs it, when it is missing; a step never fails merely because one is missing, and being unable to create one on a writable filesystem is a bug in the script
+- **Paths**: creating and checking them follows "Path Checks" (PART 1)
 - **Backup before overwrite**: any existing file the script is about to
   replace is copied to `{file}.bak.$(date +%s)` first (or skipped if
   content is already correct — see next point). Never overwrite silently.
