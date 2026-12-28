@@ -59,6 +59,18 @@ env vars, e.g. `NETBIRD`).
 - **Never:** change the name (except on a rename the user asks for, "Repository Rename"), default branch or any other setting; edit a repository the user does not own (forks and external contributions); put private or secret information in a value
 - A provider that cannot be reached or refuses is reported, and does not block the work
 
+## Project scope and path base
+
+This specification governs only the repository that contains this `AI.md`.
+For a Git checkout, `{project_dir}` is the Git top-level from
+`git rev-parse --show-toplevel`; without Git metadata, it is the directory
+containing `AI.md`. Repository source, tests, docs, and maintenance checks are
+scoped to that directory. A path outside it is not subject to this repo's
+layout, naming, contents, or validation rules; a mismatch there is not a defect
+here. Do not inspect or change an outside path solely to make it agree. Paths
+the installer intentionally manages on a user's host are product behavior, not
+repository source files.
+
 ## PART 1 — Non-Negotiable Rules
 
 1. One service per repo. `install.sh` installs exactly one thing end to end.
@@ -111,6 +123,10 @@ env vars, e.g. `NETBIRD`).
     invalid configuration. `65`-`78` are the sysexits.h values and are used
     only for these meanings; `126`, `127` and `128+n` belong to the shell.
 14. **Truthy/falsey:** Booleans are never hardcoded: every value or reply is read with `__is_true` / `__is_false`, never compared with a literal `yes`, `no`, `1`, `0`, `true`, `false` or `on`. Empty or unset takes the default. `ask` is neither: it means prompt the user and read the reply with the same helpers (an empty reply takes the default, anything else unrecognized asks again; with no TTY the default applies).
+15. **Research uncertain external facts:** Internet access is available and must be
+    used to check current authoritative documentation, project sites, standards/RFCs,
+    release notes, security advisories/CVEs, and other sources needed to verify a
+    technical fact. Ask only if a project-specific behavior choice remains undefined.
 
 ```bash
 # The one list of boolean words
