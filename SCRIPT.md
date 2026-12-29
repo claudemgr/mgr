@@ -22,7 +22,7 @@ env vars, e.g. `NETBIRD`).
   Test gate substitute: `bash -n install.sh` + `script-lint`. Documentation
   gate substitute: Documentation Triple Sync (`__help()`, man page,
   completions via the `doc-sync` agent) where the repo ships one.
-- **CI/CD run history when present:** This template does not create CI/CD workflows. If a repository has provider run history, after a successful run the AI may delete older completed failed runs and their logs for the same workflow and ref without asking. Retain failures until such a success; preserve running and successful runs, tags, releases and published artifacts. Use existing authenticated provider access only; never add credentials, secrets or permissions. Artifact retention remains separate.
+- **CI/CD run history when present:** This template does not create CI/CD workflows. If a repository has provider run history, after a successful run the AI may delete older completed failed runs and their logs for the same workflow and ref without asking. Retain failures until such a success; preserve running and successful runs, tags, releases and published artifacts. The provider is the one `git remote get-url origin` names (GitHub, Gitea, Forgejo, GitLab and so on); use existing authenticated access to it only; never add credentials, secrets or permissions. Artifact retention remains separate.
 - **Standalone-by-default, config-enhanced-if-present**: `install.sh` must
   run to completion on a bare host with zero external config and produce a
   working install using hardcoded sane defaults. If a casjay-base-style
